@@ -102,4 +102,4 @@ Sin `databaseURL` funciona en modo local (mismo navegador), solo para pruebas.
 ## Versión 13d
 - **Cintilla transparente**: en Cintilla (y en Editor al seleccionarla) el «Fondo de la cinta» tiene casilla: sin marcar queda transparente y solo se ven las letras. Lo mismo para el fondo de la etiqueta izquierda.
 - **Empezar en blanco**: pide el nombre, crea la fuente vacía (sin plantilla) y la abre en Editor. El botón está en Editor y ahora también en Operación.
-- Número de versión de los archivos: `?v=13d`.
+- Número de versión de los archivos: `?v=13e`.

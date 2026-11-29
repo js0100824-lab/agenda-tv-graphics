@@ -1,8 +1,8 @@
-import * as store from '../modules/store.js?v=13d';
-import * as db from '../modules/firebase.js?v=13d';
-import { createStage } from '../modules/stage.js?v=13d';
-import { SLOTS, DEFAULT_NAMES, isBuiltin, TEMPLATES, TEMPLATE_LIST, FONTS, arr, uid, layerOf, instantiate, newText, newImage, newLogo, newShape, newTicker, newClock } from '../modules/templates.js?v=13d';
-import { CATALOG, normAnim, outKey } from '../modules/animations.js?v=13d';
+import * as store from '../modules/store.js?v=13e';
+import * as db from '../modules/firebase.js?v=13e';
+import { createStage } from '../modules/stage.js?v=13e';
+import { SLOTS, DEFAULT_NAMES, isBuiltin, TEMPLATES, TEMPLATE_LIST, FONTS, arr, uid, layerOf, instantiate, newText, newImage, newLogo, newShape, newTicker, newClock } from '../modules/templates.js?v=13e';
+import { CATALOG, normAnim, outKey } from '../modules/animations.js?v=13e';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
