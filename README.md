@@ -118,3 +118,6 @@ Sin `databaseURL` funciona en modo local (mismo navegador), solo para pruebas.
   - En los switches, arriba de cada botón de una fuente que está en otra página aparece un **número** (2 = página 2); las de la general no llevan número.
   - Un monitor «PROGRAMA · OBS» del panel muestra todo lo que está al aire de todas las páginas juntas. Datos nuevos: `/pages` y `/slotPage`.
 - Número de versión de los archivos: `?v=14`.
+
+## Versión 14b
+- **Títulos → «¿Dónde se muestra el título?»**: eliges el gráfico (fuente), la caja de texto que recibe el título y, aparte, la que recibe el subtítulo (o «Ninguna»). El título se pone solo en esa caja y se adapta a su tamaño; el resto de cajas no cambia. «Automática» mantiene el comportamiento anterior (caja del titular).

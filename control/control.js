@@ -251,10 +251,13 @@ function buildLive(s) {
 
 // ---------- Títulos: lista de títulos de una fuente; un clic cambia el texto del gráfico (con animación si está al aire) ----------
 const titlesOf = g => arr(g && g.titles);
-function titleTargets(g) {   // textos que recibe el título: el titular (rol «headline», o el primer texto) y el subtítulo
-  const t = elsOf(g).filter(e => e.type === 'text');
-  let h = t.filter(e => e.role === 'headline'); if (!h.length) h = t.filter(e => !e.role).slice(0, 1); if (!h.length) h = t.slice(0, 1);
-  return { h, s: t.filter(e => e.role === 'sub') };
+function titleTargets(g) {   // cajas que reciben el título y el subtítulo: las elegidas en el panel, o las del titular de la plantilla (automático)
+  const t = elsOf(g).filter(e => e.type === 'text'), pick = id => t.filter(e => e.id === id);
+  let h = g.titleTarget ? pick(g.titleTarget) : [];
+  if (!h.length) { h = t.filter(e => e.role === 'headline'); if (!h.length) h = t.filter(e => !e.role).slice(0, 1); if (!h.length) h = t.slice(0, 1); }
+  let s = g.titleSubTarget === 'none' ? [] : g.titleSubTarget ? pick(g.titleSubTarget) : [];
+  if (!s.length && g.titleSubTarget !== 'none') s = t.filter(e => e.role === 'sub' && !h.some(x => x.id === e.id));
+  return { h, s };
 }
 const putTitles = fn => store.mutate(sel, g => { g.titles = arr(g.titles).map(x => ({ ...x })); fn(g.titles, g); }, { preview: false, history: false });
 function applyTitle(tid) {
@@ -271,6 +274,18 @@ function applyTitle(tid) {
 function renderTitles(g) {
   const list = titlesOf(g), sub = titleTargets(g).s.length > 0, pg = store.get().program[sel], airOn = !!(pg && pg.visible);
   $('ttHead').textContent = `Títulos de «${SLOTS[sel].name}»`; $('ttNewSubWrap').hidden = !sub;
+  const texts = elsOf(g).filter(e => e.type === 'text'), nm = e => (e.name || 'Texto') + (e.text ? ' · ' + String(e.text).slice(0, 24) : '');
+  const fk = [sel, Object.keys(SLOTS).map(i => i + SLOTS[i].name).join(), texts.map(e => e.id + (e.name || '')).join()].join('|');
+  if ($('ttSrc').dataset.k !== fk) {
+    $('ttSrc').dataset.k = fk; const fill = (el, opts) => { el.innerHTML = ''; opts.forEach(([v, l]) => { const o = mk$('option', '', l); o.value = v; el.append(o); }); };
+    fill($('ttSrc'), Object.keys(SLOTS).map(i => [i, SLOTS[i].name]));
+    fill($('ttBox'), [['', 'Automática (caja del titular)'], ...texts.map(e => [e.id, nm(e)])]);
+    fill($('ttBoxSub'), [['', 'Automática (caja del subtítulo)'], ['none', 'Ninguna (sin subtítulo)'], ...texts.map(e => [e.id, nm(e)])]);
+  }
+  if (document.activeElement !== $('ttSrc')) $('ttSrc').value = sel;
+  if (document.activeElement !== $('ttBox')) $('ttBox').value = texts.some(e => e.id === g.titleTarget) ? g.titleTarget : '';
+  if (document.activeElement !== $('ttBoxSub')) $('ttBoxSub').value = g.titleSubTarget === 'none' || texts.some(e => e.id === g.titleSubTarget) ? g.titleSubTarget : '';
+  $('ttBoxSubWrap').hidden = !texts.length;
   const rk = [sel, g.titleId || '', airOn ? pg.titleId || '' : '-', list.map(t => [t.id, t.text, t.sub].join('\u0001')).join('\u0002')].join('|'), row = $('ttRow');
   if (row.dataset.k !== rk) {
     row.dataset.k = rk; row.innerHTML = '';
@@ -301,6 +316,10 @@ function renderTitles(g) {
   if (!k.options.length) TEXT_ANIMS.forEach(([v, l]) => { const o = mk$('option', '', l); o.value = v; k.append(o); });
   if (document.activeElement !== k) k.value = ta.kind; if (document.activeElement !== d) d.value = ta.dur;
 }
+$('ttSrc').onchange = () => selectSlot($('ttSrc').value);
+const setTarget = (k, v) => store.mutate(sel, g => { if (v) g[k] = v; else delete g[k]; }, { preview: false, history: false });
+$('ttBox').onchange = () => setTarget('titleTarget', $('ttBox').value);
+$('ttBoxSub').onchange = () => setTarget('titleSubTarget', $('ttBoxSub').value);
 $('ttAdd').onclick = async () => {
   if (!draftOf()) return;
   const text = $('ttNew').value.trim(); if (!text) { await uiAlert('Escribe el título.'); return; }
