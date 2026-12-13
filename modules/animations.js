@@ -104,3 +104,43 @@ export function playAnim(node, phase, s, ctx, extraDelay = 0) {
   const pl = { anim, phase, canon, sig }; node._pl = pl;
   return track(node, pl);
 }
+
+// ---------- Cambio de TEXTO dentro de un elemento (títulos): sale el texto anterior y entra el nuevo, sin mover el gráfico ----------
+export const TEXT_ANIMS = [['fade', 'Desvanecer'], ['up', 'Subir'], ['down', 'Bajar'], ['left', 'Deslizar a la izquierda'], ['right', 'Deslizar a la derecha'],
+  ['blur', 'Desenfoque'], ['zoom', 'Zoom'], ['wipe', 'Barrido'], ['type', 'Máquina de escribir'], ['none', 'Sin animación']];
+export function normTextAnim(a) {
+  const x = a || {};
+  return { kind: TEXT_ANIMS.some(k => k[0] === x.kind) ? x.kind : 'fade', dur: Math.min(3000, Math.max(100, num(x.dur, 500))) };
+}
+const REST = { opacity: 1, transform: 'none', filter: 'blur(0px)', clipPath: 'inset(0% 0% 0% 0%)' };
+export async function swapText(node, text, a) {
+  const t = node.querySelector('.t'); if (!t) return;
+  const { kind, dur } = normTextAnim(a), tok = (node._sw = (node._sw || 0) + 1), ok = () => node._sw === tok;
+  (t._an || []).forEach(x => { try { x.cancel(); } catch { /* nada */ } }); t._an = [];
+  const put = () => { t.textContent = text; if (node._fit) node._fit(); };
+  if (kind === 'none') { put(); return; }
+  const done = () => { (t._an || []).forEach(x => { try { x.cancel(); } catch { /* nada */ } }); t._an = []; };
+  const run = (frames, ms, easing) => { const an = t.animate(frames, { duration: Math.max(1, ms), easing, fill: 'both' }); t._an.push(an); return an.finished.catch(() => {}); };
+  if (kind === 'type') {   // máquina de escribir: se rebela el texto nuevo de izquierda a derecha, letra por letra
+    await run([REST, { opacity: 0 }], Math.min(180, dur / 3), 'ease-in'); if (!ok()) return;
+    done(); put();
+    const n = Math.max(1, String(text).length);
+    await run([{ clipPath: 'inset(0% 100% 0% 0%)' }, { clipPath: 'inset(0% 0% 0% 0%)' }], Math.min(4000, Math.max(dur, n * 35)), `steps(${n}, end)`);
+    if (ok()) done(); return;
+  }
+  const W = node.clientWidth || 600, H = node.clientHeight || 100;
+  const V = {
+    fade: [{ opacity: 0 }, { opacity: 0 }],
+    up: [{ opacity: 0, transform: `translateY(${-H}px)` }, { opacity: 0, transform: `translateY(${H}px)` }],
+    down: [{ opacity: 0, transform: `translateY(${H}px)` }, { opacity: 0, transform: `translateY(${-H}px)` }],
+    left: [{ opacity: 0, transform: `translateX(${-W}px)` }, { opacity: 0, transform: `translateX(${W}px)` }],
+    right: [{ opacity: 0, transform: `translateX(${W}px)` }, { opacity: 0, transform: `translateX(${-W}px)` }],
+    blur: [{ opacity: 0, filter: 'blur(14px)' }, { opacity: 0, filter: 'blur(14px)' }],
+    zoom: [{ opacity: 0, transform: 'scale(1.25)' }, { opacity: 0, transform: 'scale(.7)' }],
+    wipe: [{ clipPath: 'inset(0% 0% 0% 100%)' }, { clipPath: 'inset(0% 100% 0% 0%)' }]
+  }[kind] || [{ opacity: 0 }, { opacity: 0 }];
+  await run([REST, V[0]], dur / 2, 'cubic-bezier(.6,.05,.3,1)'); if (!ok()) return;
+  put();
+  await run([V[1], REST], dur / 2, 'cubic-bezier(.22,.8,.2,1)');
+  if (ok()) done();
+}

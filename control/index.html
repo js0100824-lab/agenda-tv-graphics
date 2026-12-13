@@ -1,11 +1,11 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AGENDA TV GRAPHICS · Control</title>
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Montserrat:wght@400;600;700;800&family=Oswald:wght@400;700&family=Roboto+Condensed:wght@400;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../assets/gfx.css?v=13e"><link rel="stylesheet" href="control.css?v=13e"></head>
+<link rel="stylesheet" href="../assets/gfx.css?v=14"><link rel="stylesheet" href="control.css?v=14"></head>
 <body>
 <aside><h1>AGENDA TV<small>GRAPHICS</small></h1>
-  <nav id="nav"><a data-tab="op" class="on">Operación</a><a data-tab="prog">Programas</a><a data-tab="design">Editor</a><a data-tab="ticker">Cintilla</a><a data-tab="saved">Titulares guardados</a><a data-tab="tpl">Plantillas</a></nav>
-  <div class="foot"><div id="status" class="status">…</div><label>URL para OBS</label><input id="obsurl" readonly></div></aside>
+  <nav id="nav"><a data-tab="op" class="on">Operación</a><a data-tab="prog">Programas</a><a data-tab="design">Editor</a><a data-tab="pages">Páginas</a><a data-tab="ticker">Cintilla</a><a data-tab="saved">Titulares guardados</a><a data-tab="tpl">Plantillas</a></nav>
+  <div class="foot"><div id="status" class="status">…</div><label>Página de salida (OBS)</label><select id="pgSel"></select><input id="obsurl" readonly><button id="pgNew" class="renb" title="Crea otra página de salida para una escena de OBS y elige qué gráficos se lanzan en ella">Nueva página…</button></div></aside>
 <main id="main">
   <section class="monitors" id="monitors">
     <div id="pvBox"><div class="pvh"><h2>PREVIEW</h2></div><div class="mon" id="mPrev"></div></div>
@@ -15,7 +15,7 @@
   <section class="livebar" id="liveBar" hidden></section>
 
   <section class="panel tab" id="tab-op">
-    <div class="optool"><button id="swToggle" class="go">Mostrar switches</button><button id="slotAdd">Añadir fuente</button><button id="opBlank" title="Pide el nombre y crea una fuente vacía en el Editor, sin elegir plantilla">Empezar en blanco</button></div>
+    <div class="optool"><button id="swToggle" class="go">Mostrar switches</button><button id="ttToggle" title="Lista de títulos: un clic cambia el título del gráfico, con animación">Títulos</button><button id="scToggle" title="Sube o baja los puntos de los textos interactivos (gráficos deportivos)">Marcador</button><button id="slotAdd">Añadir fuente</button><button id="opBlank" title="Pide el nombre y crea una fuente vacía en el Editor, sin elegir plantilla">Empezar en blanco</button></div>
     <div id="opMain">
       <div class="cols"><div id="fields"></div>
         <div><h3>Animación</h3><div id="animQuick"></div>
@@ -27,6 +27,23 @@
       <details class="adv" id="animMore"><summary>Animación avanzada (retardos, velocidad, por elemento)</summary>
         <h3>Animación de la fuente</h3><div id="animFull"></div>
         <h3>Animación por elemento</h3><div id="animEl"></div></details>
+    </div>
+    <div id="ttPanel" hidden>
+      <h3 id="ttHead">Títulos</h3>
+      <div class="swblock"><div class="swlab ttl">TÍTULOS</div><div class="swrow" id="ttRow"></div></div>
+      <div class="dcard ttadd"><label for="ttNew">Nuevo título</label><textarea id="ttNew" rows="2" placeholder="Escribe el título y pulsa Añadir (Ctrl + Enter también añade)"></textarea>
+        <div id="ttNewSubWrap"><label for="ttNewSub">Subtítulo (opcional)</label><input id="ttNewSub" placeholder="Subtítulo de este título"></div>
+        <div class="arow"><button id="ttAdd" class="go">Añadir título</button></div></div>
+      <div class="dcard"><h3>Animación del texto al cambiar de título</h3><div class="gx"><div class="f"><label for="ttKind">Animación</label><select id="ttKind"></select></div><div class="f"><label for="ttDur">Duración (ms)</label><input id="ttDur" type="number" min="100" max="3000" step="50"></div></div>
+        <p class="hint">Solo cambia el texto dentro del gráfico: la caja, los colores y el logotipo no se mueven.</p></div>
+      <div class="dcard"><h3>Editar títulos</h3><div id="ttMgr" class="mlist"></div></div>
+      <p class="hint">Un clic en un título lo pone en el gráfico. Si la fuente ya está al aire, el cambio sale al aire al instante con la animación elegida; si no, se ve en PREVIEW. Verde = título en PREVIEW, rojo = título al aire.</p>
+    </div>
+    <div id="scPanel" hidden>
+      <h3 id="scHead">Marcador</h3>
+      <div id="scList"></div>
+      <div class="arow"><button id="scReset">Poner todo en 0</button></div>
+      <p class="hint" id="scHint"></p>
     </div>
     <div id="swPanel" hidden>
       <div class="swblock"><div class="swlab prog">PROGRAMA</div><div class="swrow" id="swProg"></div></div>
@@ -40,7 +57,7 @@
     <div class="dstick">
       <div class="edwrap"><div class="mon ed" id="mEd"></div></div>
       <div class="dtool">
-        <div class="dgrp"><span class="dlab">Añadir</span><button id="addText">Texto</button><button id="addClock">Reloj</button><button id="addLogo">Logotipo</button><button id="addImg">Imagen</button><button id="addShape">Forma</button><button id="addTicker">Cintilla</button></div>
+        <div class="dgrp"><span class="dlab">Añadir</span><button id="addText">Texto</button><button id="addClock">Reloj</button><button id="addScore" title="Número que se sube o baja desde el panel Marcador">Texto interactivo</button><button id="addLogo">Logotipo</button><button id="addImg">Imagen</button><button id="addShape">Forma</button><button id="addTicker">Cintilla</button></div>
         <div class="dgrp"><span class="dlab">Historial</span><button id="edUndo" title="Ctrl + Z">Deshacer</button><button id="edRedo" title="Ctrl + Y">Rehacer</button></div>
         <div class="dgrp"><span class="dlab">Imán</span><label class="chk"><input type="checkbox" id="snapOn" checked> Pegar a otros elementos</label></div>
         <div class="dgrp"><span class="dlab">Fuente</span><button id="tBlank">Empezar en blanco</button></div>
@@ -67,6 +84,13 @@
     <input id="pSearch" placeholder="Buscar programas…"><div id="pList" class="hlist"></div>
   </section>
 
+  <section class="panel tab" id="tab-pages" hidden>
+    <div class="saveRow"><button id="pgNew2" class="go">Nueva página</button></div>
+    <p class="hint">Cada página tiene su propia URL para una escena de OBS. La página <b>General</b> (sin número) muestra todos los gráficos que no están asignados a otra página; cada página nueva (2, 3…) solo muestra los gráficos que elijas para ella. Así, por ejemplo, el marcador deportivo sale en la escena de juego y no en la escena de los presentadores. Una fuente va en una sola página.</p>
+    <h3>PÁGINAS DE SALIDA</h3>
+    <div id="pgList" class="hlist"></div>
+  </section>
+
   <section class="panel tab" id="tab-ticker" hidden><div id="tkInsp" class="dmain"></div></section>
 
   <section class="panel tab" id="tab-saved" hidden>
@@ -81,12 +105,13 @@
   <section class="panel tab" id="tab-tpl" hidden>
     <p class="hint" id="tplHint"></p>
     <h3>Biblioteca</h3><div id="tplBuilt" class="grid"></div>
+    <h3>Deportivos</h3><p class="hint">Llevan «textos interactivos» (los números del marcador). Se manejan desde el botón «Marcador» de Operación.</p><div id="tplSport" class="grid"></div>
     <h3>Mis plantillas</h3><div id="tplMine" class="grid"></div>
   </section>
 </main>
 <div id="saveDlg" class="dlg" hidden><div class="dbox" role="dialog" aria-modal="true" aria-labelledby="sdTitle">
   <h3 id="sdTitle">¿Qué fuentes quieres guardar?</h3>
-  <p class="hint">Marca las fuentes que se guardan en el programa. Al pulsar «Guardar», esas fuentes se cierran y salen de Operación; las que no marques se quedan abiertas.</p>
+  <p class="hint" id="sdHint">Marca las fuentes que se guardan en el programa. Al pulsar «Guardar», esas fuentes se cierran y salen de Operación; las que no marques se quedan abiertas.</p>
   <div id="sdList" class="sdlist"></div>
   <p id="sdWarn" class="hint warn" hidden></p>
   <div class="sdbtns"><button id="sdAll">Marcar todas</button><button id="sdNone">Ninguna</button><span class="grow"></span><button id="sdCancel">Cancelar</button><button id="sdOk" class="go">Guardar</button></div>
@@ -96,4 +121,4 @@
   <div class="sdbtns"><span class="grow"></span><button id="mdCancel">Cancelar</button><button id="mdOk" class="go">Aceptar</button></div>
 </div></div>
 <datalist id="sepList"><option value="●"><option value="◆"><option value="■"><option value="★"><option value="•"><option value="|"><option value="—"><option value="//"></datalist>
-<script type="module" src="control.js?v=13e"></script></body></html>
+<script type="module" src="control.js?v=14"></script></body></html>

@@ -2,8 +2,8 @@
 // Cada gráfico se sincroniza ELEMENTO por ELEMENTO: solo se reconstruye lo que cambió, así editar el titular
 // no reinicia la cintilla y pausar/reanudar la cinta se aplica en caliente, sin recargar nada.
 // Animaciones: el gráfico entra y sale con el motor de animations.js, como grupo completo o elemento por elemento.
-import { buildElement, arr, layerOf } from './templates.js?v=13e';
-import { normAnim, mergeAnim, playAnim, stopAnim, bbox } from './animations.js?v=13e';
+import { buildElement, arr, layerOf, scoreText } from './templates.js?v=14';
+import { normAnim, mergeAnim, playAnim, stopAnim, bbox, swapText } from './animations.js?v=14';
 
 const FULL = { x: 0, y: 0, w: 1920, h: 1080 };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -21,16 +21,28 @@ export function createStage(root, opts = {}) {
   const mount = n => { if (n._fit) n._fit(); if (n._mount) n._mount(); };
   const visEls = g => arr(g.elements).filter(e => e && e.on !== false);
 
+  const same = (a, b, k) => sigOf({ ...a, [k]: 0 }) === sigOf({ ...b, [k]: 0 });   // ¿solo cambió ese campo?
+  function bump(n, e) {   // el número del marcador cambia con un pequeño pulso, sin reconstruir el elemento
+    const t = n.querySelector('.t'); if (!t) return;
+    t.textContent = scoreText(e); if (n._fit) n._fit();
+    t.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.25)', offset: .35 }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' });
+  }
+
   function sync(cur, g) {
-    cur.g = g;
+    const seq = (+g.titleSeq || 0), swap = !opts.static && seq !== cur.ts;   // un título nuevo cambia el texto con animación (no mientras se escribe)
+    cur.g = g; cur.ts = seq;
     const els = visEls(g), keep = new Set();
     els.forEach((e, i) => {
       keep.add(e.id);
       const sig = sigOf(e); let rec = cur.nodes.get(e.id);
+      if (rec && rec.sig !== sig && rec.e && rec.e.type === e.type && !cur.leaving && !opts.static) {
+        if (e.type === 'score' && same(e, rec.e, 'value')) { rec.sig = sig; rec.e = e; rec.node.style.zIndex = i; bump(rec.node, e); return; }
+        if (e.type === 'text' && swap && same(e, rec.e, 'text')) { rec.sig = sig; rec.e = e; rec.node.style.zIndex = i; swapText(rec.node, e.text || '', g.titleAnim); return; }
+      }
       if (!rec || rec.sig !== sig) {
         const n = buildElement(e, opts); n.style.zIndex = i;
         if (rec) rec.node.replaceWith(n); else cur.el.append(n);
-        rec = { node: n, sig }; cur.nodes.set(e.id, rec); mount(n);
+        rec = { node: n, sig, e }; cur.nodes.set(e.id, rec); mount(n);
       } else rec.node.style.zIndex = i;
       if (rec.node._pause) rec.node._pause(!!e.paused);
     });
@@ -56,7 +68,7 @@ export function createStage(root, opts = {}) {
 
   function create(id, g) {
     const el = document.createElement('div'); el.className = 'gfx'; el.style.zIndex = layerOf(id); stage.appendChild(el);
-    const rec = { el, nodes: new Map(), g, seq: 0, leaving: false, busy: false, tok: 0, temp: false };
+    const rec = { el, nodes: new Map(), g, seq: 0, leaving: false, busy: false, tok: 0, temp: false, ts: +g.titleSeq || 0 };
     live.set(id, rec); sync(rec, g); return rec;
   }
   function enter(rec) { rec.seq++; rec.leaving = false; return run(rec, 'in'); }

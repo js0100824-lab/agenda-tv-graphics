@@ -1,9 +1,9 @@
 // Estado central: /draft (lo que editas y ves en PREVIEW) y /program (lo que ve OBS).
 // Además: /headlines (titulares guardados) y /templates (plantillas personalizadas).
-import * as db from './firebase.js?v=13e';
-import { SLOTS, DEFAULT_NAMES, newGraphic, arr, uid, setCustomSlots, applyOrder, setNames, setClosed, isBuiltin, getOrder } from './templates.js?v=13e';
+import * as db from './firebase.js?v=14';
+import { SLOTS, DEFAULT_NAMES, newGraphic, arr, uid, setCustomSlots, applyOrder, setNames, setClosed, isBuiltin, getOrder } from './templates.js?v=14';
 
-const state = { draft: {}, program: {}, headlines: {}, templates: {}, slots: {}, names: {}, programs: {}, closed: {}, openSrc: {} };
+const state = { draft: {}, program: {}, headlines: {}, templates: {}, slots: {}, names: {}, programs: {}, closed: {}, openSrc: {}, pages: {}, slotPage: {} };
 const subs = new Set();
 const emit = () => subs.forEach(f => f(state));
 export const subscribe = f => { subs.add(f); f(state); };
@@ -55,6 +55,8 @@ export async function init() {
   });
   db.watch('openSources', v => { state.openSrc = v || {}; emit(); });   // de qué programa viene cada fuente abierta
   db.watch('programs', v => { state.programs = fixProgs(v); emit(); });
+  db.watch('pages', v => { state.pages = fixPages(v); emit(); });          // páginas de salida (una por escena de OBS)
+  db.watch('slotPage', v => { state.slotPage = v || {}; emit(); });        // en qué página se lanza cada fuente
   db.watch('slotOrder', v => { applyOrder(v); emit(); });   // orden de los botones de los switches
   db.watch('draft', v => {   // no pisar con datos remotos lo que se está editando y aún no se ha guardado
     const n = fixGraphics(v, true);
@@ -165,6 +167,7 @@ export async function removeSlot(id) {
   if (!SLOTS[id] || !SLOTS[id].custom) return;
   delete state.slots[id]; delete hist[id]; setCustomSlots(state.slots); delete state.draft[id]; delete state.program[id]; emit();
   delete state.openSrc[id]; db.set(`openSources/${id}`, null);
+  if (state.slotPage[id]) { delete state.slotPage[id]; db.set(`slotPage/${id}`, null); }
   { const o = getOrder().filter(k => k !== id); applyOrder(o); db.set('slotOrder', o); }
   await db.set(`program/${id}`, null); await db.set(`draft/${id}`, null); return db.set(`slots/${id}`, null);
 }
@@ -290,4 +293,39 @@ export async function restoreBuiltin(id) {
   delete state.closed[id]; delete state.names[id]; setClosed(state.closed); setNames(state.names);
   state.draft[id] = newGraphic(id); const g = clone(state.draft[id]); emit();
   await Promise.all([db.set(`closedSlots/${id}`, null), db.set(`slotNames/${id}`, null), db.set(`draft/${id}`, g)]);
+}
+
+// ---------- Páginas de salida ----------
+// La página 1 es la GENERAL (`output/index.html`): muestra las fuentes que no se asignaron a otra página. Cada página nueva tiene un número (2, 3…)
+// y su propia URL (`output/index.html?page=2`) para una escena de OBS: solo muestra las fuentes que se le asignaron. Una fuente va en una sola página.
+function fixPages(v) { const r = {}; for (const k in (v || {})) { const p = v[k]; if (p && p.n > 1) r[k] = p; } return r; }
+export const pages = () => Object.values(state.pages).sort((a, b) => a.n - b.n);
+export const pageNum = id => { const p = state.pages[state.slotPage[id]]; return p ? p.n : 1; };       // 1 = general
+export const pageOf = id => state.pages[state.slotPage[id]] || null;
+export const pageSlots = pid => Object.keys(SLOTS).filter(k => state.slotPage[k] === pid);
+export const nextPageNum = () => pages().reduce((m, p) => Math.max(m, p.n), 1) + 1;
+export const onPage = (id, n) => pageNum(id) === n;
+export function createPage(name, ids) {
+  const id = uid(), rec = { id, n: nextPageNum(), name, ts: Date.now() };
+  state.pages[id] = rec; db.set(`pages/${id}`, rec);
+  setPageSlots(id, ids); return id;
+}
+export function setPageSlots(pid, ids) {   // las fuentes marcadas pasan a esta página; las demás que estaban en ella vuelven a la general
+  const w = [];
+  Object.keys(SLOTS).forEach(k => {
+    if (ids.includes(k)) { if (state.slotPage[k] !== pid) { state.slotPage[k] = pid; w.push(db.set(`slotPage/${k}`, pid)); } }
+    else if (state.slotPage[k] === pid) { delete state.slotPage[k]; w.push(db.set(`slotPage/${k}`, null)); }
+  });
+  emit(); return Promise.all(w);
+}
+export function setSlotPage(id, pid) {
+  if (pid && !state.pages[pid]) pid = null;
+  if (pid) state.slotPage[id] = pid; else delete state.slotPage[id];
+  emit(); return db.set(`slotPage/${id}`, pid || null);
+}
+export function renamePage(pid, name) { if (!state.pages[pid] || !name) return; state.pages[pid].name = name; emit(); return db.set(`pages/${pid}/name`, name); }
+export function deletePage(pid) {
+  const w = [];
+  for (const k in state.slotPage) if (state.slotPage[k] === pid) { delete state.slotPage[k]; w.push(db.set(`slotPage/${k}`, null)); }
+  delete state.pages[pid]; emit(); w.push(db.set(`pages/${pid}`, null)); return Promise.all(w);
 }

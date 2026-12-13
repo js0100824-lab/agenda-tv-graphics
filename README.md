@@ -103,3 +103,18 @@ Sin `databaseURL` funciona en modo local (mismo navegador), solo para pruebas.
 - **Cintilla transparente**: en Cintilla (y en Editor al seleccionarla) el «Fondo de la cinta» tiene casilla: sin marcar queda transparente y solo se ven las letras. Lo mismo para el fondo de la etiqueta izquierda.
 - **Empezar en blanco**: pide el nombre, crea la fuente vacía (sin plantilla) y la abre en Editor. El botón está en Editor y ahora también en Operación.
 - Número de versión de los archivos: `?v=13e`.
+
+## Versión 14 (Títulos, Marcador deportivo y Páginas por escena)
+- **Títulos** (Operación → botón «Títulos», junto a «Mostrar switches»): lista de títulos por fuente. Se abre una fila de botones igual a la de los switches; un clic pone ese título (y su subtítulo, si la fuente tiene) en el gráfico. Si la fuente está **al aire**, el título cambia al instante en pantalla; si no, se ve en PREVIEW. Verde = título en PREVIEW, rojo = título al aire. Ya no hay que borrar el título anterior.
+  - La **animación del texto** se elige en el mismo panel: desvanecer, subir, bajar, deslizar a la izquierda o a la derecha, desenfoque, zoom, barrido, máquina de escribir o sin animación, con su duración. Solo cambia el texto dentro del gráfico; la caja, los colores y el logotipo no se mueven. Los títulos se guardan dentro de la fuente (se conservan al cambiar de plantilla y al guardar en un Programa).
+  - El título va al elemento de texto con rol «titular» (o al primer texto de la fuente) y el subtítulo al de rol «subtítulo».
+- **Gráficos deportivos**:
+  - Editor → **Texto interactivo**: se añade como cualquier texto y muestra un **0** para ver el tamaño. Tiene «Nombre del equipo» (por ejemplo Águilas), valor, dígitos mínimos y todas las propiedades de tipografía, colores y textura de un texto. Se añaden uno por equipo (texto interactivo 1, 2…).
+  - Operación → botón **Marcador**: aparece cada texto interactivo con el nombre del equipo, los botones **-1 / +1 / +2 / +3** y una casilla para escribir el número. Cambia el marcador **en vivo**: si la fuente está al aire, solo cambia ese número (con un pequeño pulso) sin tocar nada más. «Poner todo en 0» lo reinicia. Mostrar y ocultar el marcador sigue siendo el switch.
+  - Plantillas → **Deportivos**: 3 plantillas nuevas (barra superior, esquina con información y panel inferior con logotipos). Cada una tiene el botón «Usar en una fuente nueva».
+- **Páginas de salida (una por escena de OBS)**:
+  - La URL de siempre (`output/index.html`) es la página **General**. En la barra lateral, «Nueva página…» (o la pestaña **Páginas**) pide el nombre y **qué gráficos se lanzarán en ella**. La página nueva tiene su URL (`output/index.html?page=2`) y solo muestra esos gráficos; esos gráficos **dejan de salir en la página general**. Una fuente va en una sola página.
+  - Pestaña Páginas: copiar la URL, elegir de nuevo los gráficos, renombrar y eliminar (los gráficos vuelven a la general). También se puede cambiar la página de cada fuente en «Mostrar switches» (selector junto al nombre).
+  - En los switches, arriba de cada botón de una fuente que está en otra página aparece un **número** (2 = página 2); las de la general no llevan número.
+  - Un monitor «PROGRAMA · OBS» del panel muestra todo lo que está al aire de todas las páginas juntas. Datos nuevos: `/pages` y `/slotPage`.
+- Número de versión de los archivos: `?v=14`.

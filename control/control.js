@@ -1,8 +1,8 @@
-import * as store from '../modules/store.js?v=13e';
-import * as db from '../modules/firebase.js?v=13e';
-import { createStage } from '../modules/stage.js?v=13e';
-import { SLOTS, DEFAULT_NAMES, isBuiltin, TEMPLATES, TEMPLATE_LIST, FONTS, arr, uid, layerOf, instantiate, newText, newImage, newLogo, newShape, newTicker, newClock } from '../modules/templates.js?v=13e';
-import { CATALOG, normAnim, outKey } from '../modules/animations.js?v=13e';
+import * as store from '../modules/store.js?v=14';
+import * as db from '../modules/firebase.js?v=14';
+import { createStage } from '../modules/stage.js?v=14';
+import { SLOTS, DEFAULT_NAMES, isBuiltin, TEMPLATES, TEMPLATE_LIST, FONTS, arr, uid, layerOf, instantiate, newText, newImage, newLogo, newShape, newTicker, newClock, newScore, SPORT_LIST } from '../modules/templates.js?v=14';
+import { CATALOG, normAnim, outKey, TEXT_ANIMS, normTextAnim } from '../modules/animations.js?v=14';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -145,7 +145,7 @@ function buildEditbar() {
 }
 function buildAirpad(s) {
   const ids = Object.keys(SLOTS), live = id => !!(s.program[id] && s.program[id].visible), view = id => !!(s.draft[id] && s.draft[id].visible);
-  const key = ids.map(id => [id, SLOTS[id].name, live(id), view(id), id === sel].join(':')).join('|') + '#' + store.closedBuiltins().join(), rows = $('swProg');
+  const key = ids.map(id => [id, SLOTS[id].name, live(id), view(id), id === sel, store.pageNum(id)].join(':')).join('|') + '#' + store.closedBuiltins().join() + '#' + store.pages().map(p => p.id + p.n + p.name).join(), rows = $('swProg');
   if (rows.dataset.k === key) return; rows.dataset.k = key;
   [['swProg', true], ['swPrev', false]].forEach(([rid, isProg]) => {
     const row = $(rid); row.innerHTML = '';
@@ -153,6 +153,7 @@ function buildAirpad(s) {
       const on = isProg ? live(id) : view(id);
       const b = mk$('button', 'sbtn ' + (isProg ? 'prog' : 'prev') + (on ? ' on' : '') + (!isProg && id === sel ? ' sel' : ''), SLOTS[id].name);
       b.onclick = () => isProg ? toggleAir(id) : toggleView(id);
+      const pn = store.pageNum(id); if (pn > 1) { b.append(mk$('span', 'pgn', String(pn))); b.title = 'Se lanza en la página ' + pn + ' · ' + store.pageOf(id).name; }   // número de la página (la general no lleva número)
       b.draggable = true;   // arrastrar un botón sobre otro cambia su posición
       b.ondragstart = e => { e.dataTransfer.setData('text/plain', id); e.dataTransfer.effectAllowed = 'move'; b.classList.add('drag'); };
       b.ondragend = () => b.classList.remove('drag');
@@ -170,7 +171,11 @@ function buildAirpad(s) {
     inp.value = SLOTS[id].name; inp.maxLength = 60; inp.title = 'Editar el nombre de la fuente';
     inp.onchange = () => { const n = inp.value.trim(); if (n && n !== SLOTS[id].name) store.renameSlot(id, n); else inp.value = SLOTS[id].name; };
     inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
-    r.append(mk$('div', 'grip'), inp);
+    const pgs = mk$('select', 'mpage'); pgs.title = 'Página de salida donde se lanza esta fuente';
+    const o0 = mk$('option', '', 'General'); o0.value = ''; pgs.append(o0);
+    store.pages().forEach(p => { const o = mk$('option', '', `Página ${p.n} · ${p.name}`); o.value = p.id; pgs.append(o); });
+    pgs.value = (store.pageOf(id) || {}).id || ''; pgs.onchange = () => store.setSlotPage(id, pgs.value);
+    r.append(mk$('div', 'grip'), inp, pgs);
     const x = mk$('button', 'danger', 'Eliminar');
     x.onclick = async () => {
       const sv = store.sourceProgram(id) ? ' Sigue guardada en su programa.' : ' Si no está guardada en un programa, se pierde su diseño.';
@@ -214,10 +219,18 @@ $('slotAdd').onclick = async () => {
   const name = (await uiPrompt('Nombre de la nueva fuente (por ejemplo: Marcador, Reloj, Logo):') || '').trim(); if (!name) return;
   selectSlot(store.addSlot(name));   // nuevo gráfico en blanco: aparece en los switches; se diseña en Editor o Plantillas
 };
-let swOpen = false;
-$('swToggle').onclick = () => {
-  swOpen = !swOpen; $('opMain').hidden = swOpen; $('swPanel').hidden = !swOpen; $('swToggle').textContent = swOpen ? 'Ocultar switches' : 'Mostrar switches';
-};
+let opView = 'main';   // vista de Operación: main | sw (switches) | tt (títulos) | sc (marcador)
+function setOpView(v) {
+  opView = v;
+  $('opMain').hidden = v !== 'main'; $('swPanel').hidden = v !== 'sw'; $('ttPanel').hidden = v !== 'tt'; $('scPanel').hidden = v !== 'sc';
+  $('swToggle').textContent = v === 'sw' ? 'Ocultar switches' : 'Mostrar switches';
+  $('ttToggle').textContent = v === 'tt' ? 'Ocultar títulos' : 'Títulos'; $('scToggle').textContent = v === 'sc' ? 'Ocultar marcador' : 'Marcador';
+  $('ttToggle').classList.toggle('go', v === 'tt'); $('scToggle').classList.toggle('go', v === 'sc');
+  ['ttRow', 'ttMgr', 'scList'].forEach(i => { $(i).dataset.k = ''; }); render(store.get());
+}
+$('swToggle').onclick = () => setOpView(opView === 'sw' ? 'main' : 'sw');
+$('ttToggle').onclick = () => setOpView(opView === 'tt' ? 'main' : 'tt');
+$('scToggle').onclick = () => setOpView(opView === 'sc' ? 'main' : 'sc');
 async function newBlankGraphic() {   // crea OTRO gráfico vacío; el gráfico seleccionado no se toca
   const name = (await uiPrompt('Nombre de la nueva fuente en blanco:', 'Fuente ' + (Object.keys(SLOTS).length + 1)) || '').trim(); if (!name) return null;
   const id = store.addSlot(name); selectSlot(id); if (tab !== 'design') setTab('design'); return id;   // vacía y lista para diseñar en Editor, sin elegir plantilla
@@ -233,6 +246,149 @@ function buildLive(s) {
   if (box.dataset.k === html) return; box.dataset.k = html; box.innerHTML = html;
   $('lvP').onclick = () => store.live(sel, tk.id, { paused: !paused });
   $('lvO').onclick = () => store.live(sel, tk.id, { on: !on });
+}
+
+
+// ---------- Títulos: lista de títulos de una fuente; un clic cambia el texto del gráfico (con animación si está al aire) ----------
+const titlesOf = g => arr(g && g.titles);
+function titleTargets(g) {   // textos que recibe el título: el titular (rol «headline», o el primer texto) y el subtítulo
+  const t = elsOf(g).filter(e => e.type === 'text');
+  let h = t.filter(e => e.role === 'headline'); if (!h.length) h = t.filter(e => !e.role).slice(0, 1); if (!h.length) h = t.slice(0, 1);
+  return { h, s: t.filter(e => e.role === 'sub') };
+}
+const putTitles = fn => store.mutate(sel, g => { g.titles = arr(g.titles).map(x => ({ ...x })); fn(g.titles, g); }, { preview: false, history: false });
+function applyTitle(tid) {
+  const ti = titlesOf(draftOf()).find(x => x.id === tid); if (!ti) return;
+  store.mutate(sel, g => {
+    const T = titleTargets(g);
+    T.h.forEach(e => { e.text = ti.text || ''; });
+    T.s.forEach(e => { e.text = ti.sub || ''; });
+    g.titleId = tid; g.titleSeq = (+g.titleSeq || 0) + 1;   // el contador avisa al escenario de que es un título nuevo (cambio animado)
+  });
+  const pg = store.get().program[sel]; if (pg && pg.visible) store.update(sel);   // si la fuente está al aire, el título sale al aire al instante
+  $('fields').dataset.k = '';
+}
+function renderTitles(g) {
+  const list = titlesOf(g), sub = titleTargets(g).s.length > 0, pg = store.get().program[sel], airOn = !!(pg && pg.visible);
+  $('ttHead').textContent = `Títulos de «${SLOTS[sel].name}»`; $('ttNewSubWrap').hidden = !sub;
+  const rk = [sel, g.titleId || '', airOn ? pg.titleId || '' : '-', list.map(t => [t.id, t.text, t.sub].join('\u0001')).join('\u0002')].join('|'), row = $('ttRow');
+  if (row.dataset.k !== rk) {
+    row.dataset.k = rk; row.innerHTML = '';
+    if (!list.length) row.append(mk$('p', 'hint', 'Aún no hay títulos. Escribe uno abajo y pulsa «Añadir título».'));
+    list.forEach(t => {
+      const live = airOn && pg.titleId === t.id, on = !live && g.titleId === t.id;
+      const b = mk$('button', 'sbtn ' + (live ? 'prog on' : on ? 'prev on' : 'prev'), t.text || '(vacío)'); b.title = [t.text, t.sub].filter(Boolean).join(' · ');
+      b.onclick = () => applyTitle(t.id); row.append(b);
+    });
+  }
+  const mk = [sel, sub, list.map(t => t.id).join()].join('|'), mg = $('ttMgr');
+  if (mg.dataset.k !== mk) {
+    mg.dataset.k = mk; mg.innerHTML = '';
+    if (!list.length) mg.append(mk$('p', 'hint', 'Sin títulos.'));
+    list.forEach((t, i) => {
+      const r = mk$('div', 'ttrow'), a = mk$('input'), b = mk$('input');
+      a.placeholder = 'Título'; a.dataset.tt = t.id; a.dataset.f = 'text'; a.oninput = () => putTitles(arr => { const x = arr.find(y => y.id === t.id); if (x) x.text = a.value; });
+      b.placeholder = 'Subtítulo'; b.dataset.tt = t.id; b.dataset.f = 'sub'; b.hidden = !sub; b.oninput = () => putTitles(arr => { const x = arr.find(y => y.id === t.id); if (x) x.sub = b.value; });
+      const btn = (txt, fn, dis, cls) => { const x = mk$('button', cls || '', txt); x.type = 'button'; x.disabled = !!dis; x.onclick = fn; return x; };
+      const mv = j => putTitles(arr => { [arr[i], arr[j]] = [arr[j], arr[i]]; });
+      r.append(mk$('b', '', String(i + 1)), a, b, btn('Subir', () => mv(i - 1), i === 0), btn('Bajar', () => mv(i + 1), i === list.length - 1),
+        btn('Eliminar', () => putTitles((arr, g2) => { arr.splice(i, 1); if (g2.titleId === t.id) delete g2.titleId; }), false, 'danger'));
+      mg.append(r);
+    });
+  }
+  mg.querySelectorAll('input[data-tt]').forEach(i => { const t = list.find(x => x.id === i.dataset.tt); if (t && document.activeElement !== i) i.value = t[i.dataset.f] ?? ''; });
+  const ta = normTextAnim(g.titleAnim), k = $('ttKind'), d = $('ttDur');
+  if (!k.options.length) TEXT_ANIMS.forEach(([v, l]) => { const o = mk$('option', '', l); o.value = v; k.append(o); });
+  if (document.activeElement !== k) k.value = ta.kind; if (document.activeElement !== d) d.value = ta.dur;
+}
+$('ttAdd').onclick = async () => {
+  if (!draftOf()) return;
+  const text = $('ttNew').value.trim(); if (!text) { await uiAlert('Escribe el título.'); return; }
+  const sub = $('ttNewSub').value.trim(); putTitles(arr => arr.push({ id: uid(), text, sub }));
+  $('ttNew').value = ''; $('ttNewSub').value = ''; $('ttNew').focus();
+};
+$('ttNew').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('ttAdd').click(); } };
+$('ttKind').onchange = () => store.mutate(sel, g => { g.titleAnim = { ...(g.titleAnim || {}), kind: $('ttKind').value }; }, { preview: false, history: false });
+$('ttDur').onchange = () => { const v = +$('ttDur').value; if (isFinite(v) && v > 0) store.mutate(sel, g => { g.titleAnim = { ...(g.titleAnim || {}), dur: v }; }, { preview: false, history: false }); };
+
+// ---------- Marcador: textos interactivos (puntos de cada equipo), en vivo ----------
+const scoresOf = g => elsOf(g).filter(e => e.type === 'score');
+const clampScore = v => Math.max(0, Math.min(999, Math.round(+v || 0)));
+const setScore = (elId, v) => store.live(sel, elId, { value: clampScore(v) });   // cambia el borrador y, si hay copia en aire, solo ese número
+function renderScore(g) {
+  const list = scoresOf(g), box = $('scList'), pg = store.get().program[sel], airOn = !!(pg && pg.visible);
+  $('scHead').textContent = `Marcador de «${SLOTS[sel].name}»`; $('scReset').hidden = !list.length;
+  $('scHint').textContent = !list.length ? 'Esta fuente no tiene textos interactivos. En la pestaña Editor pulsa «Texto interactivo» (uno por equipo), o elige una plantilla de «Deportivos» en Plantillas.'
+    : airOn ? 'La fuente está al aire: cada botón cambia el marcador en pantalla al instante. Para mostrarlo u ocultarlo usa el switch PROGRAMA.'
+      : 'La fuente no está al aire: los cambios se ven en PREVIEW y se envían al sacarla al aire con el switch PROGRAMA.';
+  const key = [sel, list.map(e => e.id + (e.label || e.name)).join('|')].join('#');
+  if (box.dataset.k !== key) {
+    box.dataset.k = key; box.innerHTML = '';
+    list.forEach((e, i) => {
+      const r = mk$('div', 'scrow'), nm = mk$('div', 'scname'), ctl = mk$('div', 'scctl');
+      nm.append(mk$('b', '', e.label || e.name || 'Equipo ' + (i + 1)), mk$('small', '', 'Texto interactivo ' + (i + 1)));
+      const btn = (t, d) => { const b = mk$('button', 'scb', t); b.type = 'button'; b.onclick = () => setScore(e.id, clampScore((byId(draftOf(), e.id) || {}).value) + d); return b; };
+      const inp = mk$('input', 'scv'); inp.type = 'number'; inp.min = 0; inp.max = 999; inp.dataset.id = e.id; inp.inputMode = 'numeric';
+      inp.onchange = () => setScore(e.id, inp.value); inp.onkeydown = ev => { if (ev.key === 'Enter') inp.blur(); };
+      ctl.append(btn('-1', -1), inp, btn('+1', 1), btn('+2', 2), btn('+3', 3)); r.append(nm, ctl); box.append(r);
+    });
+    if (!list.length) box.innerHTML = '';
+  }
+  box.querySelectorAll('input.scv').forEach(inp => { const e = list.find(x => x.id === inp.dataset.id); if (e && document.activeElement !== inp) inp.value = clampScore(e.value); });
+}
+$('scReset').onclick = () => scoresOf(draftOf()).forEach(e => setScore(e.id, 0));
+
+// ---------- Páginas de salida (una URL por escena de OBS) ----------
+const pageUrl = n => { const u = new URL('../output/index.html', location.href); if (n > 1) u.searchParams.set('page', n); return u.href; };
+const pageMeta = id => { const p = store.pageOf(id); return 'Ahora en: ' + (p ? `página ${p.n} · ${p.name}` : 'General'); };
+function renderPageSel() {
+  const ps = store.pages(), sl = $('pgSel'), key = ps.map(p => p.id + p.n + p.name).join('|');
+  if (sl.dataset.k !== key) {
+    const keep = sl.value; sl.dataset.k = key; sl.innerHTML = '';
+    const o0 = mk$('option', '', 'General (página 1)'); o0.value = '1'; sl.append(o0);
+    ps.forEach(p => { const o = mk$('option', '', `Página ${p.n} · ${p.name}`); o.value = String(p.n); sl.append(o); });
+    sl.value = [...sl.options].some(o => o.value === keep) ? keep : '1';
+  }
+  $('obsurl').value = pageUrl(+sl.value || 1);
+}
+$('pgSel').onchange = renderPageSel;
+async function newPage() {
+  if (!store.sourceIds().length) { await uiAlert('No hay fuentes abiertas: abre un programa o añade una fuente primero.'); return; }
+  const name = (await uiPrompt('Nombre de la nueva página (por ejemplo: Escena de juego):', 'Página ' + store.nextPageNum()) || '').trim(); if (!name) return;
+  const ids = await askSources(`¿Qué gráficos se lanzarán en «${name}»?`, 'Crear página', { preset: new Set(), noAir: true, meta: pageMeta,
+    hint: 'Marca los gráficos que se lanzarán solo en esta página. Dejan de salir en la página general (y en la página donde estuvieran).' });
+  if (!ids || !ids.length) return;
+  const pid = store.createPage(name, ids);
+  renderPageSel(); $('pgSel').value = String(store.get().pages[pid].n); renderPageSel(); setTab('pages');
+}
+$('pgNew').onclick = newPage; $('pgNew2').onclick = newPage;
+function copyUrl(inp) {
+  const done = () => { toast.textContent = 'URL copiada'; toast.hidden = false; setTimeout(() => { if (!pickCb) toast.hidden = true; }, 1600); };
+  inp.focus(); inp.select();
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(inp.value).then(done, () => { try { document.execCommand('copy'); done(); } catch { /* se queda seleccionada */ } });
+  else { try { document.execCommand('copy'); done(); } catch { /* se queda seleccionada */ } }
+}
+function renderPages() {
+  const ps = store.pages(), ids = store.sourceIds(), box = $('pgList');
+  const key = ids.map(id => id + SLOTS[id].name + store.pageNum(id)).join() + '#' + ps.map(p => p.id + p.n + p.name).join();
+  if (box.dataset.k === key) return; box.dataset.k = key; box.innerHTML = '';
+  const row = (n, title, p) => {
+    const names = ids.filter(id => store.pageNum(id) === n).map(id => SLOTS[id].name), r = mk$('div', 'hrow');
+    r.innerHTML = `<div class="ht"><b>${esc(title)}</b><span class="badge">PÁGINA ${n}</span><div class="hh">${names.length} ${names.length === 1 ? 'gráfico' : 'gráficos'}${p ? '' : ' (los que no están en otra página)'}</div><div class="hs">${esc(names.join(' · ') || 'Sin gráficos')}</div><div class="urlrow"><input readonly value="${esc(pageUrl(n))}"></div></div><div class="hb"></div>`;
+    const hb = r.querySelector('.hb'), inp = r.querySelector('input'), b = (txt, f, c) => { const x = mk$('button', c || '', txt); x.onclick = f; hb.append(x); };
+    b('Copiar URL', () => copyUrl(inp), 'go');
+    if (p) {
+      b('Elegir gráficos', async () => {
+        const sel2 = await askSources(`Gráficos de «${p.name}»`, 'Guardar', { preset: new Set(store.pageSlots(p.id)), noAir: true, allowNone: true, meta: pageMeta,
+          hint: 'Marca los gráficos que se lanzan en esta página. Los que desmarques vuelven a la página general.' });
+        if (sel2) store.setPageSlots(p.id, sel2);
+      });
+      b('Renombrar', async () => { const nn = (await uiPrompt('Nuevo nombre de la página:', p.name) || '').trim(); if (nn) store.renamePage(p.id, nn); });
+      b('Eliminar', async () => { if (await uiConfirm(`¿Eliminar la página «${p.name}»? Sus gráficos vuelven a la página general.`)) store.deletePage(p.id); }, 'danger');
+    }
+    box.append(r);
+  };
+  row(1, 'General', null); ps.forEach(p => row(p.n, p.name, p));
 }
 
 // ---------- Pestaña Operación ----------
@@ -351,7 +507,7 @@ function pickImage(cb, maxSide = 800, maxLen = 3e6) {
 const applyImage = (id, r, resize) => edit(id, e => { e.src = r.src; e.ar = r.ar; if (resize) e.h = Math.max(10, Math.round(e.w / r.ar)); });
 
 // ---------- Pestaña Diseño: lista, altas y propiedades ----------
-const TYPE = { text: 'Texto', clock: 'Reloj', image: 'Imagen', shape: 'Forma', ticker: 'Cintilla' };
+const TYPE = { text: 'Texto', score: 'Texto interactivo', clock: 'Reloj', image: 'Imagen', shape: 'Forma', ticker: 'Cintilla' };
 function renderList(g) {
   const box = $('elList'), els = elsOf(g), s = S(), groups = grpOf(g);
   const key = [sel, s.id, s.grp, [...s.multi].join(), els.map(e => [e.id, e.name, e.on === false, e.group, e.locked].join(':')).join(),
@@ -375,13 +531,13 @@ function renderList(g) {
 }
 $('elList').onclick = ev => { if (ev.target === $('elList')) deselect(); };   // clic en el espacio vacío de la lista
 const addEl = e => { store.mutate(sel, g => g.elements.push(e)); selectOne(e.id); };
-const ADDERS = { text: newText, clock: newClock, logo: newLogo, image: newImage, shape: newShape, ticker: newTicker };
+const ADDERS = { text: newText, score: newScore, clock: newClock, logo: newLogo, image: newImage, shape: newShape, ticker: newTicker };
 function addAt(kind, pt) {   // añade un elemento; con pt (clic derecho) queda centrado en ese punto
   const e = ADDERS[kind]();
   if (pt && kind !== 'ticker') { e.x = Math.round(Math.max(0, Math.min(1920 - e.w, pt.x - e.w / 2))); e.y = Math.round(Math.max(0, Math.min(1080 - e.h, pt.y - e.h / 2))); }
   addEl(e); if (kind === 'logo' || kind === 'image') pickImage(r => applyImage(e.id, r, true));
 }
-$('addText').onclick = () => addAt('text'); $('addClock').onclick = () => addAt('clock'); $('addShape').onclick = () => addAt('shape'); $('addTicker').onclick = () => addAt('ticker');
+$('addText').onclick = () => addAt('text'); $('addScore').onclick = () => addAt('score'); $('addClock').onclick = () => addAt('clock'); $('addShape').onclick = () => addAt('shape'); $('addTicker').onclick = () => addAt('ticker');
 $('addLogo').onclick = () => addAt('logo'); $('addImg').onclick = () => addAt('image');
 $('tSave').onclick = async () => {
   const name = $('tName').value.trim(), g = draftOf(); if (!name) { await uiAlert('Escribe un nombre para la plantilla.'); return; }
@@ -531,6 +687,9 @@ const SECTIONS = {
     ['Separador entre noticias', [['sep', 'Separador', 'text', { list: 'sepList' }], ['sepColor', 'Color del separador', 'color'], ['sepGap', 'Espacio alrededor (px)', 'num', { min: 0 }]]],
     ['Etiqueta izquierda', [['label', 'Texto (vacío = sin etiqueta)', 'text'], ['labelBg', 'Fondo de la etiqueta (sin marcar = transparente)', 'coloropt'], ['labelColor', 'Color del texto', 'color']]]]
 };
+SECTIONS.score = [['Texto interactivo (marcador)', [['label', 'Nombre del equipo (sale en el panel Marcador)', 'text'], ['value', 'Valor inicial / actual', 'num', { min: 0, max: 999 }],
+    ['digits', 'Dígitos mínimos (2 = 07)', 'select', [[1, '1'], [2, '2'], [3, '3']]]]],
+  ...SECTIONS.text.slice(1).map(([t, specs]) => [t, specs.filter(sp => sp[0] !== 'upper')])];
 const grid = (specs, id) => { const d = mk$('div', 'gx'); specs.forEach(s => d.append(mk(s, id))); return d; };
 const card = (title, body) => { const c = mk$('div', 'dcard'); c.append(mk$('h3', '', title), body); return c; };
 
@@ -594,7 +753,7 @@ function renderInsp(box, e, kind) {
     if (e.type === 'ticker') { const nc = card('Noticias', buildNews(e)); nc.classList.add('span'); box.append(nc); }   // las noticias también se editan aquí, en Diseño
     box.append(card(kind === 'ticker' ? 'Altura y posición de la cinta' : 'Posición y tamaño', grid(GEO, e.id)));
     (SECTIONS[e.type] || []).forEach(([t, specs]) => box.append(card(t, grid(specs, e.id))));
-    if (e.type === 'shape' || e.type === 'text' || e.type === 'clock') box.append(buildTexture(e));
+    if (e.type === 'shape' || e.type === 'text' || e.type === 'clock' || e.type === 'score') box.append(buildTexture(e));
     if (kind !== 'ticker') box.append(buildActions(e));
   }
   box.querySelectorAll('[data-p]').forEach(i => {
@@ -830,20 +989,21 @@ function afterOpen() {   // tras abrir o cerrar fuentes se reinicia todo lo que 
 
 // Ventana «¿Qué fuentes quieres guardar?»
 let dlgOk = null;
-function askSources(title, okText) {   // devuelve una promesa con los ids marcados (o null si se cancela)
+const SD_HINT = $('sdHint').textContent;
+function askSources(title, okText, o = {}) {   // o: preset (Set de ids marcados), meta(id), hint, noAir, allowNone   // devuelve una promesa con los ids marcados (o null si se cancela)
   const dlg = $('saveDlg'), list = $('sdList'), ids = store.sourceIds(), air = id => { const g = store.get().program[id]; return !!(g && g.visible); };
-  $('sdTitle').textContent = title; $('sdOk').textContent = okText; list.innerHTML = '';
+  $('sdTitle').textContent = title; $('sdOk').textContent = okText; $('sdHint').textContent = o.hint || SD_HINT; list.innerHTML = '';
   const checks = ids.map(id => {
-    const row = mk$('label', 'sdrow'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; cb.dataset.id = id;
+    const row = mk$('label', 'sdrow'), cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = o.preset ? o.preset.has(id) : true; cb.dataset.id = id;
     const d = store.get().draft[id], n = elsOf(d).length, from = store.sourceProgram(id), fp = from && store.get().programs[from];
-    row.append(cb, mk$('span', 'sdn', SLOTS[id].name), mk$('span', 'sdm', `${n} ${n === 1 ? 'elemento' : 'elementos'}${fp ? ' · en «' + fp.name + '»' : ''}`));
-    if (air(id)) row.append(mk$('span', 'badge', 'AL AIRE'));
+    row.append(cb, mk$('span', 'sdn', SLOTS[id].name), mk$('span', 'sdm', o.meta ? o.meta(id) : `${n} ${n === 1 ? 'elemento' : 'elementos'}${fp ? ' · en «' + fp.name + '»' : ''}`));
+    if (!o.noAir && air(id)) row.append(mk$('span', 'badge', 'AL AIRE'));
     list.append(row); return cb;
   });
   const sync = () => {
     const on = checks.filter(c => c.checked).map(c => c.dataset.id);
-    checks.forEach(c => c.parentElement.classList.toggle('on', c.checked)); $('sdOk').disabled = !on.length;
-    const w = $('sdWarn'), a = on.filter(air); w.hidden = !a.length;
+    checks.forEach(c => c.parentElement.classList.toggle('on', c.checked)); $('sdOk').disabled = !on.length && !o.allowNone;
+    const w = $('sdWarn'), a = o.noAir ? [] : on.filter(air); w.hidden = !a.length;
     if (a.length) w.textContent = `Al aire ahora: ${listNames(a)}. Al guardar saldrán del aire.`;
   };
   checks.forEach(c => c.onchange = sync); sync();
@@ -925,6 +1085,15 @@ function addCard(grid, t, del) {
   const c = mk$('div', 'tcard'), th = mk$('div', 'thumb'); c.append(th); grid.append(c);
   const b = mk$('b', '', t.name); if (del) { const x = mk$('button', 'tdel', 'Eliminar'); x.onclick = async ev => { ev.stopPropagation(); if (await uiConfirm(`¿Eliminar la plantilla «${t.name}»?`)) store.deleteTemplate(t.id); }; b.prepend(x); }
   c.append(b, mk$('small', '', t.desc || ''));
+  if (t.cat === 'sport') {
+    const nb = mk$('button', 'tnew', 'Usar en una fuente nueva');
+    nb.onclick = async ev => {
+      ev.stopPropagation();
+      const name = (await uiPrompt('Nombre de la nueva fuente deportiva:', 'Marcador') || '').trim(); if (!name) return;
+      const id = store.addSlot(name); store.setGraphic(id, instantiate(t)); selectSlot(id); setTab('op');
+    };
+    c.append(nb);
+  }
   c.onclick = () => useTemplate(t);
   createStage(th, { static: true, placeholders: true }).apply({ x: { visible: true, elements: t.elements, anim: t.anim } });
 }
@@ -932,8 +1101,8 @@ function renderTpl() {
   $('tplHint').textContent = SLOTS[sel] ? `Al elegir una plantilla se carga en «${SLOTS[sel].name}» conservando los textos, el logotipo y las noticias actuales.` : 'No hay fuentes abiertas: abre un programa o añade una fuente para usar una plantilla.';
   const mine = store.templates(), key = mine.map(t => t.id + t.ts).join();
   if (tplKey === key) return; tplKey = key;
-  $('tplBuilt').innerHTML = $('tplMine').innerHTML = '';
-  TEMPLATE_LIST.forEach(t => addCard($('tplBuilt'), t, false));
+  $('tplBuilt').innerHTML = $('tplMine').innerHTML = $('tplSport').innerHTML = '';
+  TEMPLATE_LIST.forEach(t => addCard($('tplBuilt'), t, false)); SPORT_LIST.forEach(t => addCard($('tplSport'), t, false));
   if (!mine.length) $('tplMine').innerHTML = '<p class="hint">Aún no hay plantillas personalizadas. Guárdalas desde la pestaña Editor.</p>';
   mine.forEach(t => addCard($('tplMine'), t, true));
 }
@@ -978,7 +1147,7 @@ function syncEditTools() { $('edUndo').disabled = !store.canUndo(sel); $('edRedo
 // Menú del clic derecho sobre el editor: Copiar, Pegar, Eliminar y Añadir (con submenú al lado, como en Windows)
 const ctx = mk$('div', 'ctx'), sub = mk$('div', 'ctx sub'); ctx.hidden = sub.hidden = true; document.body.append(ctx, sub);
 function hideCtx() { ctx.hidden = true; sub.hidden = true; }
-const ADD_ITEMS = [['text', 'Texto'], ['clock', 'Reloj'], ['logo', 'Logotipo'], ['image', 'Imagen'], ['shape', 'Forma'], ['ticker', 'Cintilla']];
+const ADD_ITEMS = [['text', 'Texto'], ['score', 'Texto interactivo'], ['clock', 'Reloj'], ['logo', 'Logotipo'], ['image', 'Imagen'], ['shape', 'Forma'], ['ticker', 'Cintilla']];
 function openSub(btn, pt) {
   sub.innerHTML = ''; sub.append(mk$('div', 'clab', 'En «' + SLOTS[sel].name + '»'));
   ADD_ITEMS.forEach(([k, t]) => { const b = mk$('button', '', t); b.onclick = () => { hideCtx(); addAt(k, pt); }; sub.append(b); });
@@ -1018,7 +1187,7 @@ new ResizeObserver(syncOffsets).observe(asideEl); new ResizeObserver(syncOffsets
 function render(s) {
   if (!SLOTS[sel]) sel = firstSlot();
   open = new Set([...open].filter(id => SLOTS[id])); if (sel) open.add(sel);
-  prev.apply(s.draft); prog.apply(s.program); buildEditbar(); buildAirpad(s);
+  prev.apply(s.draft); prog.apply(s.program); buildEditbar(); buildAirpad(s); renderPageSel(); if (tab === 'pages') renderPages();
   const none = !sel;   // sin fuentes abiertas (todas guardadas en programas y cerradas)
   $('main').classList.toggle('nosrc', none); $('noSrc').hidden = !none; $('edRename').disabled = none;
   $('edClose').disabled = !store.savedOpenIds().length;
@@ -1030,6 +1199,7 @@ function render(s) {
   ed.apply(show);   // el editor muestra todos los gráficos abiertos, estén o no sus switches encendidos
   if (tab === 'design') syncEditTools();
   if (tab === 'op') {
+    if (opView === 'tt') renderTitles(g); else if (opView === 'sc') renderScore(g);
     syncContent(g); renderAnim($('animQuick'), g, false);
     if ($('animMore').open) { renderAnim($('animFull'), g, true); renderAnimEl($('animEl'), g); }   // la animación avanzada solo se pinta si está abierta
   }

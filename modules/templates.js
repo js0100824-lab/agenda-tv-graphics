@@ -71,17 +71,23 @@ const K = (id, name, x, y, w, h, o = {}) => ({ id, type: 'ticker', name, role: '
   sep: '●', sepColor: '#dc2626', sepGap: 36, label: 'ÚLTIMAS NOTICIAS', labelBg: '#dc2626', labelColor: '#ffffff',
   paused: false, on: true, ...o });
 
+// Texto interactivo (marcador): un número que se sube o baja desde el panel «Marcador» de Operación, incluso en vivo.
+const X = (id, name, x, y, w, h, label, o = {}) => ({ id, type: 'score', name, label, role: 'score', x, y, w, h, value: 0, digits: 1,
+  font: 'Segoe UI', size: 80, minSize: 20, weight: 800, color: '#ffffff', bg: '', align: 'center', valign: 'middle', padX: 12, lh: 1, autofit: true, on: true, ...o });
+export const scoreText = e => String(Math.max(0, Math.round(+e.value || 0))).padStart(Math.min(4, Math.max(1, Math.round(+e.digits) || 1)), '0');
+
 export const newText   = () => T(uid(), 'Texto nuevo', '', 200, 400, 900, 120, 'Texto nuevo', { size: 48, bg: '#0b1f4d' });
 export const newImage  = () => I(uid(), 'Imagen', '', 100, 100, 300, 200);
 export const newLogo   = () => I(uid(), 'Logotipo', 'logo', 100, 100, 240, 160);
 export const newShape  = () => S(uid(), 'Forma', 200, 300, 400, 100, '#1565ff');
+export const newScore  = () => X(uid(), 'Texto interactivo', 300, 400, 220, 150, 'Equipo', { bg: '#0b1f4d' });
 export const newClock  = () => ({ id: uid(), type: 'clock', name: 'Reloj', role: 'clock', x: 1500, y: 40, w: 380, h: 110, fmt: 'hms', h12: true,
   font: 'Segoe UI', size: 64, minSize: 16, weight: 700, color: '#ffffff', bg: '#0b1f4d', align: 'center', valign: 'middle', padX: 24, lh: 1.1, autofit: true, on: true });
 export const newTicker = () => K(uid(), 'Cintilla', 0, 980, 1920, 100);
 
 // ---------- Biblioteca de plantillas (estilos de canal informativo) ----------
 export const TEMPLATES = {};
-const def = (key, name, desc, anim, elements) => { TEMPLATES[key] = { key, name, desc, anim, elements }; };
+const def = (key, name, desc, anim, elements, cat) => { TEMPLATES[key] = { key, name, desc, anim, elements, cat }; };
 
 def('blank', 'En blanco', 'Crea un gráfico nuevo y vacío; no toca los demás', { in: 'fade', duration: 600 }, []);
 
@@ -149,7 +155,41 @@ def('cintilla', 'Cintilla informativa', 'Cintilla de noticias independiente', { 
   K('ticker', 'Cintilla', 0, 960, 1920, 120, { bg: '#0b1f4d', label: 'NOTICIAS', labelBg: '#1565ff', sepColor: '#1565ff', size: 42 })
 ]);
 
-export const TEMPLATE_LIST = Object.values(TEMPLATES);
+// ---------- Gráficos deportivos: llevan textos interactivos (marcador) que se manejan desde el panel «Marcador» ----------
+def('dep_barra', 'Marcador de barra superior', 'Barra central arriba: equipo, puntos, VS, puntos, equipo', { in: 'top', duration: 650 }, [
+  S('bgA', 'Fondo equipo A', 360, 40, 520, 110, '#c8102e'),
+  S('bgB', 'Fondo equipo B', 1040, 40, 520, 110, '#0f3d9e'),
+  S('mid', 'Centro', 880, 40, 160, 110, '#111111'),
+  T('nameA', 'Nombre equipo A', 'team1', 370, 40, 350, 110, 'ÁGUILAS', { size: 44, align: 'center', padX: 12 }),
+  T('vs', 'VS', 'vs', 880, 40, 160, 110, 'VS', { size: 36, align: 'center', padX: 8, color: '#ffd400' }),
+  T('nameB', 'Nombre equipo B', 'team2', 1200, 40, 350, 110, 'HALCONES', { size: 44, align: 'center', padX: 12 }),
+  X('scoreA', 'Marcador equipo A', 720, 40, 160, 110, 'Águilas', { size: 78, bg: '#7f0a1d' }),
+  X('scoreB', 'Marcador equipo B', 1040, 40, 160, 110, 'Halcones', { size: 78, bg: '#0a2a6b' })
+], 'sport');
+
+def('dep_esquina', 'Marcador de esquina', 'Dos filas en la esquina superior izquierda, con franja de información', { in: 'left', duration: 650 }, [
+  S('accA', 'Franja equipo A', 60, 40, 14, 84, '#f59e0b'),
+  T('nameA', 'Nombre equipo A', 'team1', 74, 40, 330, 84, 'ÁGUILAS', { size: 36, bg: '#111827', padX: 24 }),
+  X('scoreA', 'Marcador equipo A', 404, 40, 130, 84, 'Águilas', { size: 58, bg: '#f59e0b', color: '#111111' }),
+  S('accB', 'Franja equipo B', 60, 124, 14, 84, '#38bdf8'),
+  T('nameB', 'Nombre equipo B', 'team2', 74, 124, 330, 84, 'HALCONES', { size: 36, bg: '#1f2937', padX: 24 }),
+  X('scoreB', 'Marcador equipo B', 404, 124, 130, 84, 'Halcones', { size: 58, bg: '#38bdf8', color: '#111111' }),
+  T('info', 'Información', 'info', 60, 208, 474, 44, 'CUARTO 1', { size: 22, bg: '#000000', align: 'center', padX: 12 })
+], 'sport');
+
+def('dep_inferior', 'Marcador inferior con logos', 'Panel ancho abajo con logotipos y puntos grandes', { in: 'bottom', duration: 700 }, [
+  S('panel', 'Panel', 360, 900, 1200, 140, '#0b1f4d', { opacity: .96, radius: 16 }),
+  I('logoA', 'Logotipo equipo A', 'logo1', 385, 915, 110, 110),
+  T('nameA', 'Nombre equipo A', 'team1', 505, 915, 285, 110, 'ÁGUILAS', { size: 40, align: 'center', padX: 10 }),
+  X('scoreA', 'Marcador equipo A', 790, 915, 140, 110, 'Águilas', { size: 84, bg: '#ffffff', color: '#0b1f4d', radius: 10 }),
+  T('colon', 'Separador', 'colon', 930, 915, 60, 110, ':', { size: 70, align: 'center', padX: 0 }),
+  X('scoreB', 'Marcador equipo B', 990, 915, 140, 110, 'Halcones', { size: 84, bg: '#ffffff', color: '#0b1f4d', radius: 10 }),
+  T('nameB', 'Nombre equipo B', 'team2', 1130, 915, 285, 110, 'HALCONES', { size: 40, align: 'center', padX: 10 }),
+  I('logoB', 'Logotipo equipo B', 'logo2', 1425, 915, 110, 110)
+], 'sport');
+
+export const TEMPLATE_LIST = Object.values(TEMPLATES).filter(t => t.cat !== 'sport');
+export const SPORT_LIST = Object.values(TEMPLATES).filter(t => t.cat === 'sport');
 
 // Crea un gráfico a partir de una plantilla (integrada o guardada), conservando textos, logo y noticias
 // del gráfico anterior cuando comparten el mismo rol.
@@ -166,7 +206,8 @@ export function instantiate(tpl, prev) {
     if (e.type === 'ticker' && oldTk) { e.items = clone(arr(oldTk.items)); e.raw = oldTk.raw; }
     if (e.type === 'image' && e.role === 'logo' && !e.src && oldLogo) { e.src = oldLogo.src; e.ar = oldLogo.ar; }
   });
-  return { template: tpl.key || 'custom', elements: els, groups: clone(tpl.groups || {}), anim: clone(tpl.anim || { in: 'left', duration: 700 }) };
+  const keep = prev && prev.titles ? { titles: clone(arr(prev.titles)), titleAnim: clone(prev.titleAnim || {}), titleId: prev.titleId } : {};   // los títulos guardados de la fuente se conservan al cambiar de plantilla
+  return { template: tpl.key || 'custom', elements: els, groups: clone(tpl.groups || {}), anim: clone(tpl.anim || { in: 'left', duration: 700 }), ...keep };
 }
 
 export function newGraphic(id) {
@@ -182,7 +223,7 @@ function fitText(n, t, e) {   // reduce el tamaño hasta que el texto cabe en su
   const max = Math.max(6, num(e.size, 40)), min = Math.min(max, Math.max(6, num(e.minSize, 12)));
   t.style.fontSize = max + 'px';
   if (e.autofit === false) return;
-  const H = n.clientHeight, W = n.clientWidth, one = e.type === 'clock';   // el reloj va en una sola línea: también debe caber a lo ancho
+  const H = n.clientHeight, W = n.clientWidth, one = e.type === 'clock' || e.type === 'score';   // el reloj y el marcador van en una sola línea: también debe caber a lo ancho
   const fits = () => t.scrollHeight <= H && (!one || t.scrollWidth <= W);
   if (!H || fits()) return;
   let lo = min, hi = max;
@@ -252,13 +293,13 @@ export function buildElement(e, opts = {}) {
   const n = div(`el ${e.type}`); n.dataset.id = e.id;
   const s = n.style;
   s.left = num(e.x) + 'px'; s.top = num(e.y) + 'px'; s.width = Math.max(1, num(e.w, 100)) + 'px'; s.height = Math.max(1, num(e.h, 50)) + 'px';
-  if (e.type === 'text' || e.type === 'clock') {
+  if (e.type === 'text' || e.type === 'clock' || e.type === 'score') {
     s.background = e.bg || 'transparent'; s.color = e.color || '#fff'; applyTex(s, e);
     s.alignItems = { top: 'flex-start', middle: 'center', bottom: 'flex-end' }[e.valign] || 'center';
-    const clock = e.type === 'clock', t = div('t', clock ? '' : (e.text || ''));
+    const clock = e.type === 'clock', score = e.type === 'score', t = div('t', clock ? '' : score ? scoreText(e) : (e.text || ''));
     Object.assign(t.style, { padding: `4px ${num(e.padX, 24)}px`, textAlign: e.align || 'left', fontFamily: ff(e.font),
       fontWeight: e.weight || 700, lineHeight: num(e.lh, 1.1), textTransform: e.upper ? 'uppercase' : 'none' });
-    if (clock) { t.style.whiteSpace = 'nowrap'; t.style.fontVariantNumeric = 'tabular-nums'; }
+    if (clock || score) { t.style.whiteSpace = 'nowrap'; t.style.fontVariantNumeric = 'tabular-nums'; }
     n.append(t); n._fit = () => fitText(n, t, e);
     if (clock) { n._t = t; n._fmt = e.fmt === 'hm' ? 'hm' : 'hms'; n._h12 = !!e.h12; registerClock(n); }
   } else if (e.type === 'image') {
